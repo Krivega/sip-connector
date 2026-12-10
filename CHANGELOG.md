@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [31.5.2](https://github.com/Krivega/sip-connector/compare/v31.5.1...v31.5.2) (2026-12-10)
+
+### Bug Fixes
+
+- support abort signals without throwIfAborted ([6d70e23](https://github.com/Krivega/sip-connector/commit/6d70e233d4ae0c4a55a70fc041cb9cf01afc26b5))
+
 ### [31.5.1](https://github.com/Krivega/sip-connector/compare/v31.5.0...v31.5.1) (2026-11-27)
 
 ### Bug Fixes
