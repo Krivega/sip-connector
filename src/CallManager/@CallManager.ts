@@ -10,6 +10,7 @@ import {
 import resolveDebug from '@/logger';
 import { StaleParticipantManager } from '@/StaleParticipantManager';
 import { DeferredCommandRunner } from '@/tools';
+import { throwIfAborted } from '@/tools/throwIfAborted';
 import { createCanceledError } from '@/utils/errors';
 import { createCallStateMachine, ECallStatus } from './CallStateMachine';
 import { createEvents } from './events';
@@ -275,7 +276,7 @@ class CallManager extends EventEmitterProxy<TEventMap> {
 
     try {
       await this.staleParticipantManager.disconnectStale(abortController.signal);
-      abortController.signal.throwIfAborted();
+      throwIfAborted(abortController.signal);
       // UA берём после шага: за время шага AutoConnector мог его пересоздать.
       resolvedUa = getUa();
     } catch (error) {

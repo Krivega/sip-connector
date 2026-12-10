@@ -145,6 +145,31 @@ describe('CallManager: отключение устаревшего участн�
     global.fetch = originalFetch;
   });
 
+  it('отправляет INVITE без встроенного throwIfAborted', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'throwIfAborted');
+
+    Object.defineProperty(AbortSignal.prototype, 'throwIfAborted', {
+      configurable: true,
+      value: undefined,
+    });
+
+    try {
+      const subject = createSubject();
+      const call = settle(subject.startCall());
+
+      await flush();
+      expect(subject.ua.call).toHaveBeenCalledTimes(1);
+      await subject.callManager.endCall();
+      await call;
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(AbortSignal.prototype, 'throwIfAborted', descriptor);
+      } else {
+        Reflect.deleteProperty(AbortSignal.prototype, 'throwIfAborted');
+      }
+    }
+  });
+
   it('отправляет INVITE только после ответа 401 на запрос отключения прежнего подключения', async () => {
     const subject = createSubject();
 

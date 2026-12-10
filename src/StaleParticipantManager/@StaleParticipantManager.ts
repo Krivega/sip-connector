@@ -1,6 +1,7 @@
 import { DelayRequester } from '@krivega/timeout-requester';
 
 import resolveDebug from '@/logger';
+import { throwIfAborted } from '@/tools/throwIfAborted';
 
 import type { CallManager } from '@/CallManager';
 import type { TCallEndEvent } from '@/DisconnectCause';
@@ -75,7 +76,7 @@ const confirmDisconnect = async (slot: TSlot, cycle: TCycle): Promise<void> => {
   }
 
   // Прерывание между ответом и паузой иначе оставило бы таймер паузы.
-  cycle.abortController.signal.throwIfAborted();
+  throwIfAborted(cycle.abortController.signal);
   await cycle.delayRequester.request();
 
   return confirmDisconnect(slot, cycle);
@@ -104,7 +105,7 @@ class StaleParticipantManager {
 
   public async disconnectStale(signal: AbortSignal): Promise<void> {
     // Отбой мог прийти синхронно из обработчика `start-call`, до подписки на `abort`.
-    signal.throwIfAborted();
+    throwIfAborted(signal);
 
     const { slot } = this;
 
@@ -153,7 +154,7 @@ class StaleParticipantManager {
     try {
       await confirmDisconnect(slot, cycle);
     } catch (error) {
-      signal.throwIfAborted();
+      throwIfAborted(signal);
 
       if (cycle.stopReason === undefined) {
         throw error;

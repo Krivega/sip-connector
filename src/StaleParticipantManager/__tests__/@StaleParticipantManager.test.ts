@@ -161,6 +161,38 @@ describe('StaleParticipantManager', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('обрабатывает сигнал без throwIfAborted и сохраняет причину отмены', async () => {
+    const subject = setup();
+    const controller = new AbortController();
+    const reason = new Error('canceled');
+
+    Object.defineProperty(controller.signal, 'throwIfAborted', { value: undefined });
+    await expect(subject.disconnectStale(controller.signal)).resolves.toBeUndefined();
+    controller.abort(reason);
+    expect(await catchError(subject.disconnectStale(controller.signal))).toBe(reason);
+  });
+
+  it('сообщает AbortError, когда отменённый сигнал не поддерживает reason', async () => {
+    const subject = setup();
+    const controller = new AbortController();
+
+    Object.defineProperty(controller.signal, 'throwIfAborted', { value: undefined });
+    Object.defineProperty(controller.signal, 'reason', { value: undefined });
+    controller.abort();
+
+    expect(await catchError(subject.disconnectStale(controller.signal))).toMatchObject({
+      name: 'AbortError',
+    });
+  });
+
+  it('сохраняет null как явную причину отмены', async () => {
+    const controller = new AbortController();
+
+    Object.defineProperty(controller.signal, 'throwIfAborted', { value: undefined });
+    controller.abort(null);
+    expect(await catchError(setup().disconnectStale(controller.signal))).toBeNull();
+  });
+
   it.each([
     ['ended', 'local'],
     ['failed', 'local'],
