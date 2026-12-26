@@ -39,6 +39,9 @@ export default class IncomingCallManager extends EventEmitterProxy<TEventMap> {
     this.connectionManager = connectionManager;
     this.stateMachine = new IncomingCallStateMachine({
       incomingEvents: this.events,
+      getPendingSession: () => {
+        return this.incomingRTCSession;
+      },
       connectionEvents: this.connectionManager.events,
     });
     this.start();
@@ -142,7 +145,9 @@ export default class IncomingCallManager extends EventEmitterProxy<TEventMap> {
   }
 
   private handleSessionFailed(event: EndEvent, callerData: TRemoteCallerDataWithRTCSession): void {
-    this.removeIncomingSession();
+    if (this.incomingRTCSession === callerData.rtcSession) {
+      this.removeIncomingSession();
+    }
 
     if (event.originator === 'local') {
       this.events.trigger('terminatedIncomingCall', callerData);

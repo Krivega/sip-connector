@@ -3,6 +3,7 @@ import { BaseStateMachine } from '@/tools/BaseStateMachine';
 import { EEvents, EState } from './constants';
 import { createIncomingCallMachine } from './createIncomingCallMachine';
 
+import type { RTCSession } from '@krivega/jssip';
 import type { TEvents as TConnectionEvents } from '@/ConnectionManager/events';
 import type { TEvents as TIncomingEvents, TRemoteCallerData } from '../events';
 import type { TContextMap, TFinishedReason, TIncomingMachineEvents, TContext } from './types';
@@ -20,6 +21,7 @@ export type TSnapshot =
 
 type TDeps = {
   incomingEvents: TIncomingEvents;
+  getPendingSession?: () => RTCSession | undefined;
   connectionEvents: TConnectionEvents;
 };
 
@@ -29,10 +31,10 @@ export class IncomingCallStateMachine extends BaseStateMachine<
   TContext,
   TSnapshot
 > {
-  public constructor({ incomingEvents, connectionEvents }: TDeps) {
+  public constructor({ incomingEvents, connectionEvents, getPendingSession }: TDeps) {
     super(incomingMachine);
 
-    this.subscribeIncomingEvents(incomingEvents);
+    this.subscribeIncomingEvents(incomingEvents, getPendingSession);
     this.subscribeConnectionEvents(connectionEvents);
   }
 
@@ -106,7 +108,16 @@ export class IncomingCallStateMachine extends BaseStateMachine<
     super.send(event);
   }
 
-  private subscribeIncomingEvents(events: TIncomingEvents): void {
+  private subscribeIncomingEvents(
+    events: TIncomingEvents,
+    getPendingSession: TDeps['getPendingSession'],
+  ): void {
+    const isSuperseded = (session: RTCSession) => {
+      const pending = getPendingSession?.();
+
+      return pending !== undefined && pending !== session;
+    };
+
     this.addSubscription(
       events.on('ringing', (data) => {
         this.sendEvent({
@@ -132,7 +143,11 @@ export class IncomingCallStateMachine extends BaseStateMachine<
       }),
     );
     this.addSubscription(
-      events.on('terminatedIncomingCall', (data: TRemoteCallerData) => {
+      events.on('terminatedIncomingCall', (data) => {
+        if (isSuperseded(data.rtcSession)) {
+          return;
+        }
+
         this.sendEvent({
           type: EEvents.TERMINATED,
           data: {
@@ -144,7 +159,11 @@ export class IncomingCallStateMachine extends BaseStateMachine<
       }),
     );
     this.addSubscription(
-      events.on('failedIncomingCall', (data: TRemoteCallerData) => {
+      events.on('failedIncomingCall', (data) => {
+        if (isSuperseded(data.rtcSession)) {
+          return;
+        }
+
         this.sendEvent({
           type: EEvents.FAILED,
           data: {

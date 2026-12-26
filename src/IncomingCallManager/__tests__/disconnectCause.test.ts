@@ -177,6 +177,62 @@ describe('Причина отключения входящего звонка ч
     });
   });
 
+  describe('Два входящих с одинаковыми реквизитами', () => {
+    it('после отказа первой сессии позволяет ответить именно на вторую', async () => {
+      const first = receiveIncoming();
+      const second = receiveIncoming();
+
+      first.trigger('failed', createEndEvent('CANCEL'));
+
+      expect(sipConnector.isAvailableIncomingCall).toBe(true);
+      expect(incomingCallManager.stateMachine.isRinging).toBe(true);
+
+      const answer = sipConnector.answerToIncomingCall({ mediaStream: new MediaStream() });
+
+      await jest.advanceTimersByTimeAsync(SESSION_START_DELAY_MS);
+      await answer;
+
+      expect(sipConnector.getEstablishedRTCSession()).toBe(second);
+      expect(incomingCallManager.stateMachine.isConsumed).toBe(true);
+      expect(incomingFailed).toHaveBeenCalledTimes(1);
+      expect(incomingFailed.mock.calls[0][0].rtcSession).toBe(first);
+    });
+
+    it('сохраняет вторую сессию при позднем локальном завершении первой', () => {
+      const first = receiveIncoming();
+      const second = receiveIncoming();
+      const terminated = jest.fn<
+        undefined,
+        [TIncomingCallManagerEventMap['terminatedIncomingCall']]
+      >();
+
+      facade.on('incoming-call:terminatedIncomingCall', terminated);
+      first.trigger('failed', { ...createEndEvent('CANCEL'), originator: 'local' });
+
+      expect(terminated.mock.calls[0][0].rtcSession).toBe(first);
+      expect(incomingFailed).not.toHaveBeenCalled();
+      expect(incomingCallManager.stateMachine.isRinging).toBe(true);
+      expect(incomingCallManager.getIncomingRTCSession()).toBe(second);
+    });
+
+    it.each(['failed', 'ended'] as const)(
+      'после отказа первой сессии учитывает %s второй и передаёт по одному пропуску на каждую',
+      (event) => {
+        const first = receiveIncoming();
+        const second = receiveIncoming();
+
+        first.trigger('failed', createEndEvent('CANCEL'));
+        second.trigger(event, createEndEvent(event === 'failed' ? 'CANCEL' : 'BYE'));
+
+        expect(incomingFailed).toHaveBeenCalledTimes(2);
+        expect(incomingFailed.mock.calls[0][0].rtcSession).toBe(first);
+        expect(incomingFailed.mock.calls[1][0].rtcSession).toBe(second);
+        expect(sipConnector.isAvailableIncomingCall).toBe(false);
+        expect(incomingCallManager.stateMachine.isFailed).toBe(true);
+      },
+    );
+  });
+
   describe('Передача сессии основному звонку', () => {
     let session: RTCSessionMock;
 
