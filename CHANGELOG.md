@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [31.5.3](https://github.com/Krivega/sip-connector/compare/v31.5.2...v31.5.3) (2026-12-27)
+
+### Bug Fixes
+
+- keep the current incoming call available when an earlier session fails ([4d28320](https://github.com/Krivega/sip-connector/commit/4d2832012c7487eeffee9b062bf251f30f626cc5))
+
 ### [31.5.2](https://github.com/Krivega/sip-connector/compare/v31.5.1...v31.5.2) (2026-12-10)
 
 ### Bug Fixes
