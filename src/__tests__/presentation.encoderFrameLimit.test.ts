@@ -523,6 +523,29 @@ describe('presentation: предел кадра H.264-энкодера', () => {
       expectFitsEncoderLimit(track, SIZE_OVER_LIMIT);
     });
 
+    it('после остановки показа применяет MainCAM к камере, включённой вторым видеоканалом', async () => {
+      await startCallUnderFakeTimers(createAudioStream());
+
+      const { track } = createPresentationTrack(SIZE_FHD);
+      const { track: camera } = createPresentationTrack(SIZE_FHD);
+      const mainCamControl = jest.fn();
+
+      sipConnector.on('api:main-cam-control', mainCamControl);
+      await sipConnector.startPresentation(track);
+      await sipConnector.replaceMediaStream(new MediaStream([camera]), { deleteExisting: false });
+      await sipConnector.stopPresentation();
+      await jest.advanceTimersByTimeAsync(BALANCING_START_PERIOD_MS);
+
+      JsSIP.triggerNewInfo(getRtcSession(), headersPauseMainCam);
+      await flushUntil(() => {
+        return mainCamControl.mock.calls.length > 0;
+      });
+      await flushPromises();
+
+      expect(getEncoding(camera)?.scaleResolutionDownBy).toBe(PAUSED_MAIN_CAM_SCALE);
+      expect(getEncoding(track)?.scaleResolutionDownBy).not.toBe(PAUSED_MAIN_CAM_SCALE);
+    });
+
     it('после остановки демонстрации балансирует камеру, попавшую на её бывший отправитель', async () => {
       await startCallUnderFakeTimers(createAudioStream());
 

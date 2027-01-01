@@ -134,11 +134,17 @@ class SipConnector extends EventEmitterProxy<TEventMap> {
     });
     this.contentedStreamManager = new ContentedStreamManager();
     this.callSessionState = new CallSessionState();
+
+    const isPresentationSender = (sender: RTCRtpSender) => {
+      return this.presentationManager.isPresentationSender(sender);
+    };
+
     this.callManager = new CallManager(
       { contentedStreamManager: this.contentedStreamManager },
       {
         sendOffer: this.sendOffer,
         waitForSignaling: this.waitForSignaling,
+        isPresentationSender,
         getSipServerUrl: () => {
           return this.connectionManager.getConnectionConfiguration()?.sipServerUrl;
         },
@@ -149,6 +155,9 @@ class SipConnector extends EventEmitterProxy<TEventMap> {
     this.presentationManager = new PresentationManager({
       callManager: this.callManager,
       maxBitrate: ONE_MEGABIT_IN_BITS,
+      onTrackEnded: async () => {
+        await this.stopPresentation();
+      },
     });
     this.statsManager = new StatsManager({
       callManager: this.callManager,
@@ -176,9 +185,7 @@ class SipConnector extends EventEmitterProxy<TEventMap> {
         ...(videoBalancerOptions ?? VIDEO_BALANCER_OPTIONS),
         getMaxResolution: this.getMaxAvailableResolution.bind(this),
         // Без камеры первый video sender с треком — демонстрация: её кадр держит PresentationManager
-        isExcludedSender: (sender) => {
-          return this.presentationManager.isPresentationSender(sender);
-        },
+        isExcludedSender: isPresentationSender,
       },
     );
     this.mainStreamHealthMonitor = new MainStreamHealthMonitor(

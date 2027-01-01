@@ -324,6 +324,65 @@ test.describe('Демонстрация в активном звонке при 
     await statusDashboard.waitForDiagramStatus('system', 'system:callActive');
   });
 
+  test('при смене экрана сохраняет канал, освобождает старый захват и обрабатывает ended', async ({
+    page,
+    sipPeer,
+  }) => {
+    await startPresentation();
+    await expect.poll(getLastOutcome, { timeout: PRESENTATION_SETTLE_TIMEOUT_MS }).toMatchObject({
+      action: 'start',
+      status: 'resolved',
+    });
+
+    const result = await page.evaluate(async () => {
+      const app = Reflect.get(window, '__sipConnectorDemoApp') as TDemoApp;
+      const { sipConnector } = app.sipConnectorFacade;
+      const previous = sipConnector.presentationManager.stateMachine.activeVideoTrack;
+      const sender = sipConnector.connection?.getSenders().find((item) => {
+        return item.track === previous;
+      });
+
+      if (!sender || !previous) {
+        throw new Error('Нет отправителя демонстрации');
+      }
+
+      const next = previous.clone() as MediaStreamVideoTrack;
+
+      await sipConnector.updatePresentation(next, { degradationPreference: 'maintain-resolution' });
+
+      const resultBeforeEnd = {
+        previous: previous.readyState,
+        next: next.readyState,
+        sameSender: sender.track === next,
+        preference: sender.getParameters().degradationPreference,
+      };
+
+      // В отличие от действия пользователя, stop() в браузере не генерирует ended.
+      next.stop();
+      next.dispatchEvent(new Event('ended'));
+
+      return resultBeforeEnd;
+    });
+
+    expect(result).toEqual({
+      previous: 'ended',
+      next: 'live',
+      sameSender: true,
+      preference: 'maintain-resolution',
+    });
+    await expect
+      .poll(async () => {
+        const { sentRequests } = await readPresentation();
+
+        return sentRequests.filter(({ contentType }) => {
+          return contentType === 'application/vinteo.webrtc.sharedesktop';
+        }).length;
+      })
+      .toBe(3);
+    expect(sipPeer.countReceivedRequests('INVITE')).toBe(2);
+    await expectCallAlive(sipPeer);
+  });
+
   test('не завершает звонок при старте демонстрации после обрыва WebSocket', async ({
     page,
     sipPeer,

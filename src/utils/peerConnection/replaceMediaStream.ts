@@ -7,6 +7,7 @@ import getSenderByKindTrack from './getSenderByKindTrack';
 import type { TOnAddedTransceiver } from './types';
 
 export type TReplaceMediaStreamInConnectionOptions = {
+  isExcludedSender?: (sender: RTCRtpSender) => boolean;
   directionVideo?: RTCRtpTransceiverDirection;
   directionAudio?: RTCRtpTransceiverDirection;
   deleteExisting?: boolean;
@@ -67,7 +68,7 @@ export const replaceMediaStreamInConnection = async ({
 
   const sequentReplaceTracks = stream.getTracks().map((track) => {
     return async () => {
-      const sender = getSenderByKindTrack(connection, track);
+      const sender = getSenderByKindTrack(connection, track, options.isExcludedSender);
 
       if (sender !== undefined && sender.track !== track) {
         return sender.replaceTrack(track).then(async () => {

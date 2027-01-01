@@ -405,7 +405,10 @@ class CallManager extends EventEmitterProxy<TEventMap> {
   ): Promise<void> {
     debug('replaceMediaStream', mediaStream, options);
 
-    return this.mcuSession.replaceMediaStream(mediaStream, options);
+    return this.mcuSession.replaceMediaStream(mediaStream, {
+      ...options,
+      isExcludedSender: this.tools.isPresentationSender,
+    });
   }
 
   public async restartIce(options?: TRestartIceOptions): Promise<boolean> {

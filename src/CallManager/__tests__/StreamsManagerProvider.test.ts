@@ -60,6 +60,34 @@ describe('StreamsManagerProvider', () => {
       expect(typeof result.getRemoteStreams).toBe('function');
     });
 
+    it('предпочитает явно помеченный dual, даже если перед ним пришёл другой поток', () => {
+      const main = withLabel(createVideoMediaStreamTrackMock({ id: 'main' }), 'main');
+      const other = withLabel(createVideoMediaStreamTrackMock({ id: 'other' }), 'other');
+      const dual = withLabel(createVideoMediaStreamTrackMock({ id: 'slides' }), 'dual');
+
+      mainManager.addTrack(main);
+      mainManager.addTrack(other);
+      mainManager.addTrack(dual);
+
+      const streams = provider.getMainRemoteStreamsManagerTools({ stateInfo }).getRemoteStreams();
+
+      expect(streams.mainStream?.getTracks()).toEqual([main]);
+      expect(streams.contentedStream?.getTracks()).toEqual([dual]);
+    });
+
+    it('для двух потоков без метки dual сохраняет выбор по порядку', () => {
+      const first = withLabel(createVideoMediaStreamTrackMock({ id: 'first' }), 'first');
+      const second = withLabel(createVideoMediaStreamTrackMock({ id: 'second' }), 'second');
+
+      mainManager.addTrack(first);
+      mainManager.addTrack(second);
+
+      const streams = provider.getMainRemoteStreamsManagerTools({ stateInfo }).getRemoteStreams();
+
+      expect(streams.mainStream?.getTracks()).toEqual([first]);
+      expect(streams.contentedStream?.getTracks()).toEqual([second]);
+    });
+
     it('getRemoteStreams должен вернуть mainStream без dual треков и contentedStream с dual треками когда isAvailable=true', () => {
       // Создаем треки с разными labels
       const mainTrack = withLabel(

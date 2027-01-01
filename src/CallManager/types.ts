@@ -121,6 +121,7 @@ export type TStreamsManagerTools = {
 export type TRemoteTracksChangeType = 'added' | 'removed' | 'updated';
 
 export type TCallManagerTools = TTools & {
+  isPresentationSender?: (sender: RTCRtpSender) => boolean;
   getSipServerUrl: () => string | undefined;
   waitForSignaling: () => Promise<boolean>;
 };

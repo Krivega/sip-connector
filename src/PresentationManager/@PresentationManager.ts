@@ -1,6 +1,7 @@
 import { EventEmitterProxy } from 'events-constructor';
 import { hasCanceledError } from 'repeated-calls';
 
+import resolveDebug from '@/logger';
 import { createEvents } from './events';
 import {
   createCallManagerPort,
@@ -17,9 +18,12 @@ import type { TContentHint, TOnAddedTransceiver } from '@/utils/peerConnection';
 import type { TEventMap } from './events';
 import type { TPresentationSessionPort } from './orchestration';
 
+const debug = resolveDebug('PresentationManager');
+
 type TPresentationOptions = {
   isNeedReinvite?: boolean;
   contentHint?: TContentHint;
+  degradationPreference?: RTCDegradationPreference;
   sendEncodings?: RTCRtpEncodingParameters[];
   maxResolution?: TResolutionSize;
   onAddedTransceiver?: TOnAddedTransceiver;
@@ -47,9 +51,11 @@ class PresentationManager extends EventEmitterProxy<TEventMap> {
   public constructor({
     callManager,
     maxBitrate,
+    onTrackEnded,
   }: {
     callManager: CallManager;
     maxBitrate?: number;
+    onTrackEnded?: () => Promise<void>;
   }) {
     super(createEvents());
 
@@ -64,6 +70,10 @@ class PresentationManager extends EventEmitterProxy<TEventMap> {
       maxBitrate,
     });
     this.sessionPort.onCallEnded(this.handleCallEnded);
+
+    if (onTrackEnded) {
+      this.watchActiveTrack(onTrackEnded);
+    }
   }
 
   public get isPendingPresentation(): boolean {
@@ -87,13 +97,7 @@ class PresentationManager extends EventEmitterProxy<TEventMap> {
   public async startPresentation(
     beforeStartPresentation: (signal: AbortSignal) => Promise<void>,
     videoTrack: MediaStreamVideoTrack,
-    {
-      isNeedReinvite,
-      contentHint,
-      sendEncodings,
-      maxResolution,
-      onAddedTransceiver,
-    }: TPresentationOptions = {},
+    presentationOptions: TPresentationOptions = {},
     options?: { callLimit: number },
   ): Promise<MediaStreamVideoTrack> {
     this.lifecycle.guardEstablishedSession();
@@ -115,11 +119,7 @@ class PresentationManager extends EventEmitterProxy<TEventMap> {
           },
           videoTrack,
           {
-            isNeedReinvite,
-            contentHint,
-            sendEncodings,
-            maxResolution,
-            onAddedTransceiver,
+            ...presentationOptions,
             signal,
           },
         );
@@ -187,7 +187,7 @@ class PresentationManager extends EventEmitterProxy<TEventMap> {
   public async updatePresentation(
     beforeStartPresentation: () => Promise<void>,
     videoTrack: MediaStreamVideoTrack,
-    { contentHint, sendEncodings, maxResolution, onAddedTransceiver }: TPresentationOptions = {},
+    presentationOptions: TPresentationOptions = {},
   ): Promise<MediaStreamVideoTrack | undefined> {
     this.lifecycle.guardEstablishedSession();
 
@@ -199,14 +199,20 @@ class PresentationManager extends EventEmitterProxy<TEventMap> {
       throw new Error('Presentation has not started yet');
     }
 
-    await this.concurrency.awaitPendingStart();
+    // Если ожидать нечего, регистрируем замену сразу, до обработки ended старого трека.
+    if (this.concurrency.isStartPending) {
+      const { presentation } = this;
+
+      await this.concurrency.awaitPendingStart();
+
+      if (presentation !== this.presentation || !this.stateMachine.isActive) {
+        throw new Error('Presentation is no longer active');
+      }
+    }
 
     return this.concurrency.runStart(async () => {
       return this.lifecycle.executeUpdateFlow(beforeStartPresentation, videoTrack, {
-        contentHint,
-        sendEncodings,
-        maxResolution,
-        onAddedTransceiver,
+        ...presentationOptions,
         isNeedReinvite: false,
       });
     });
@@ -214,6 +220,48 @@ class PresentationManager extends EventEmitterProxy<TEventMap> {
 
   public cancelSendPresentationWithRepeatedCalls(): void {
     this.concurrency.cancel();
+  }
+
+  private watchActiveTrack(onTrackEnded: () => Promise<void>): void {
+    let watchedTrack: MediaStreamVideoTrack | undefined;
+
+    const stopIfCurrent = async (endedTrack: MediaStreamVideoTrack | undefined): Promise<void> => {
+      // Обработчик ended в приложении тоже может запустить смену экрана.
+      // Дожидаемся всех принятых замен, включая начавшуюся в этом же событии.
+      await this.concurrency.awaitPendingStart();
+
+      if (watchedTrack !== endedTrack) {
+        return;
+      }
+
+      if (this.concurrency.isStartPending) {
+        await stopIfCurrent(endedTrack);
+      } else {
+        await onTrackEnded();
+      }
+    };
+
+    const handleEnded = () => {
+      stopIfCurrent(watchedTrack).catch((error: unknown) => {
+        debug('Failed to stop presentation after capture ended', error);
+      });
+    };
+
+    this.stateMachine.onStateChange(() => {
+      const track = this.stateMachine.isActive ? this.stateMachine.activeVideoTrack : undefined;
+
+      if (watchedTrack === track) {
+        return;
+      }
+
+      watchedTrack?.removeEventListener('ended', handleEnded);
+      watchedTrack = track;
+      watchedTrack?.addEventListener('ended', handleEnded);
+
+      if (track?.readyState === 'ended') {
+        handleEnded();
+      }
+    });
   }
 
   private getStopVideoTrack(): MediaStreamVideoTrack | undefined {

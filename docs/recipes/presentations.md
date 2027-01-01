@@ -8,7 +8,7 @@
 // Получение потока экрана
 const displayStream = await navigator.mediaDevices.getDisplayMedia({
   video: true,
-  audio: true,
+  audio: false,
 });
 
 // Запуск презентации с настройками качества
@@ -36,6 +36,14 @@ await facade.updatePresentation({
 // Остановка презентации
 await facade.stopPresentation();
 ```
+
+При смене экрана SDK останавливает прежний видеотрек после его замены. Если трек нужен ещё и
+в другом месте, передавайте в презентацию его копию через `clone()`. Для повторного запуска после
+остановки нужен живой трек.
+
+Если пользователь остановил показ в интерфейсе браузера, событие `ended` завершает презентацию
+и SDK уведомляет сервер. При программной остановке вызывайте `facade.stopPresentation()`,
+поскольку вызов `track.stop()` сам по себе не генерирует `ended`.
 
 ## Настройки качества презентации
 
@@ -100,5 +108,5 @@ const { presentationManager } = sipConnector;
 
 // Проверка текущего состояния
 console.log('В процессе запуска/остановки:', presentationManager.isPendingPresentation);
-console.log('Текущий video track презентации:', presentationManager.videoTrackPresentationCurrent);
+console.log('Текущий video track презентации:', presentationManager.stateMachine.activeVideoTrack);
 ```

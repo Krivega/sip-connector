@@ -10,7 +10,7 @@ const getParticipantIdSpectatorContented = (codec: string) => {
   return `${PREFIX_LABEL_SPECTATOR_CONTENTED_TRACK}${codec.toLowerCase()}`;
 };
 
-const hasContendedStreamForParticipant = (stream: MediaStream) => {
+const hasDualTrack = (stream: MediaStream) => {
   return [...stream.getTracks()].some((track) => {
     return track.label.includes(LABEL_PARTICIPANT_CONTENTED_TRACK);
   });
@@ -52,14 +52,15 @@ export class StreamsManagerProvider {
 
       // Находим поток без треков с "dual" в label
       const mainStream = streams.find((stream) => {
-        return !hasContendedStreamForParticipant(stream);
+        return !hasDualTrack(stream);
       });
 
-      // Используем централизованное состояние вместо детекции по трекам
+      // Метка dual приоритетнее порядка поступления. Для звонков без метки сохраняем выбор по порядку.
       const contentedStream = stateInfo.isAvailable
-        ? streams.find((stream) => {
+        ? (streams.find(hasDualTrack) ??
+          streams.find((stream) => {
             return stream !== mainStream;
-          })
+          }))
         : undefined;
 
       return { mainStream, contentedStream };

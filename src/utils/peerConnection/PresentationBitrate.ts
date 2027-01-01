@@ -1,4 +1,4 @@
-import { setEncodingsToSender } from '@/tools/setParametersToSender';
+import { setParametersToSender } from '@/tools/setParametersToSender';
 import findSenderByTrack from './findSenderByTrack';
 
 export const setPresentationMaxBitrate = async ({
@@ -17,6 +17,9 @@ export const setPresentationMaxBitrate = async ({
   const sender = findSenderByTrack(connection, videoTrack);
 
   if (sender) {
-    await setEncodingsToSender(sender, { maxBitrate });
+    await setParametersToSender(sender, {
+      encodings: [{ maxBitrate }],
+      degradationPreference: sender.getParameters().degradationPreference,
+    });
   }
 };

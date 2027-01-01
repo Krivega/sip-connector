@@ -227,7 +227,9 @@ export class MCUSession implements IMCUSession {
 
   public async replaceMediaStream(
     mediaStream: Parameters<IMCUSession['replaceMediaStream']>[0],
-    options?: Parameters<IMCUSession['replaceMediaStream']>[1],
+    options?: Parameters<IMCUSession['replaceMediaStream']>[1] & {
+      isExcludedSender?: (sender: RTCRtpSender) => boolean;
+    },
   ): Promise<void> {
     if (!this.rtcSession) {
       throw new Error('No rtcSession established');

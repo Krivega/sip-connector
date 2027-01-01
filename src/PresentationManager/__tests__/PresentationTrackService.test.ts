@@ -143,6 +143,36 @@ describe('PresentationTrackService', () => {
       expect(replaceTrackSpy).toHaveBeenCalledWith(nextVideoTrack);
     });
 
+    it('не останавливает прежний трек при отказе replaceTrack', async () => {
+      await trackService.addOrReplace(connection, videoTrack);
+
+      const [sender] = connection.getSenders();
+      const next = videoTrack.clone() as MediaStreamVideoTrack;
+
+      jest.spyOn(sender, 'replaceTrack').mockRejectedValueOnce(new Error('replace failed'));
+      await expect(trackService.addOrReplace(connection, next)).rejects.toThrow('replace failed');
+      expect(videoTrack.readyState).toBe('live');
+      expect(sender.track).toBe(videoTrack);
+      expect(trackService.has(sender)).toBe(true);
+    });
+
+    it('освобождает прежний захват после замены даже при отказе setParameters', async () => {
+      await trackService.addOrReplace(connection, videoTrack);
+
+      const [sender] = connection.getSenders();
+      const next = videoTrack.clone() as MediaStreamVideoTrack;
+
+      jest.spyOn(sender, 'setParameters').mockRejectedValueOnce(new Error('parameters failed'));
+      await expect(
+        trackService.addOrReplace(connection, next, {
+          degradationPreference: 'maintain-resolution',
+        }),
+      ).rejects.toThrow('parameters failed');
+      expect(videoTrack.readyState).toBe('ended');
+      expect(sender.track).toBe(next);
+      expect(trackService.has(sender)).toBe(true);
+    });
+
     it('сбрасывает scaleResolutionDownBy при replaceTrack, если presentation ниже лимита', async () => {
       await trackService.addOrReplace(connection, videoTrack, {
         sendEncodings: [{ scaleResolutionDownBy: 2 }],

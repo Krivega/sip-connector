@@ -127,7 +127,9 @@ describe('presentation maxResolution after stop/start', () => {
     expectPresentationScale(1);
 
     await sipConnector.stopPresentation();
-    await sipConnector.startPresentation(track4K);
+    // Браузер не возобновляет остановленный трек. Новый захват использует тот же sender.
+    expect(track4K.readyState).toBe('ended');
+    await sipConnector.startPresentation(createPresentationTrack(RESOLUTION_4K));
     expectPresentationScale(2);
   });
 });

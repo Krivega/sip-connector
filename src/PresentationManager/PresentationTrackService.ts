@@ -9,19 +9,33 @@ import {
 import type { TTransceiverOptions } from '@/utils/peerConnection';
 
 class PresentationTrackService {
-  private readonly senders = new Set<RTCRtpSender>();
+  // После остановки тот же sender может перейти к камере. Проверяем и сам трек.
+  private readonly senders = new Map<RTCRtpSender, MediaStreamTrack>();
 
   public async addOrReplace(
     connection: RTCPeerConnection,
     videoTrack: MediaStreamVideoTrack,
     options: TTransceiverOptions = {},
   ): Promise<void> {
-    const presentationSenders = this.getFromConnection(connection);
+    const sender = connection.getSenders().find((item) => {
+      return this.has(item);
+    });
 
-    if (presentationSenders.length > 0) {
-      const [sender] = presentationSenders;
+    if (sender) {
+      const previousTrack = sender.track;
 
-      await replaceTrack(sender, videoTrack, options);
+      try {
+        await replaceTrack(sender, videoTrack, options);
+      } finally {
+        // setParameters может отклониться уже после успешного replaceTrack.
+        if (sender.track === videoTrack) {
+          this.senders.set(sender, videoTrack);
+
+          if (previousTrack !== videoTrack && previousTrack?.readyState === 'live') {
+            previousTrack.stop();
+          }
+        }
+      }
 
       return;
     }
@@ -37,31 +51,25 @@ class PresentationTrackService {
 
   public stop(connection: RTCPeerConnection): void {
     connection.getSenders().forEach((sender) => {
-      if (sender.track !== null && this.senders.has(sender)) {
+      if (sender.track !== null && this.has(sender)) {
         sender.track.stop();
       }
     });
   }
 
   public has(sender: RTCRtpSender): boolean {
-    return this.senders.has(sender);
+    return this.senders.get(sender) === sender.track;
   }
 
   public clear(): void {
     this.senders.clear();
   }
 
-  private getFromConnection(connection: RTCPeerConnection): RTCRtpSender[] {
-    return connection.getSenders().filter((sender) => {
-      return this.senders.has(sender);
-    });
-  }
-
   private markTrack(connection: RTCPeerConnection, videoTrack: MediaStreamVideoTrack): void {
     const sender = findSenderByTrack(connection, videoTrack);
 
     if (sender !== undefined) {
-      this.senders.add(sender);
+      this.senders.set(sender, videoTrack);
     }
   }
 }
